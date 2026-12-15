@@ -158,11 +158,11 @@ public class LxPlayActivity extends AppCompatActivity {
     private int bgTopColor = Color.rgb(206, 228, 246);
     private int bgBottomColor = Color.rgb(247, 250, 252);
     private ValueAnimator bgAnimator;
-    /** 播放页歌词行数（1/2/3，设置弹层可调，持久化 playDetail.lyricLines；旧存 5/7 归 3）。 */
+    /** 播放页歌词行数（默认 1 行，1/2/3 设置弹层可调，持久化 playDetail.lyricLines）。 */
     private static final String KEY_LYRIC_LINES = "playDetail.lyricLines";
     private LinearLayout lyricBoxView;
     private final List<TextView> lyricLineViews = new ArrayList<>();
-    private int lyricLineCount = 3;
+    private int lyricLineCount = 1;
     // 播放三键下面的五格功能行（定时/音质/收藏/评论/更多；队列已移控制行右端，
     // changes30 评论由 ⋯ 菜单移入、收藏右边）：图标+小字标签竖排，
     // 状态刷新见 refreshFuncRow()/refreshTimerIcon()
@@ -856,8 +856,8 @@ public class LxPlayActivity extends AppCompatActivity {
     /** 读取并应用歌词行数设置：只显示中间 N 行，字号/透明度按距当前行渐隐。 */
     private void applyLyricLineCount() {
         if (store != null) {
-            int saved = store.getSettingInt(KEY_LYRIC_LINES, 3);
-            lyricLineCount = (saved == 1 || saved == 2) ? saved : 3;
+            int saved = store.getSettingInt(KEY_LYRIC_LINES, 1);
+            lyricLineCount = (saved == 2 || saved == 3) ? saved : 1;
         }
         // 1 行只当前行；2 行当前+下一行；3 行上/当前/下
         int minOffset = lyricLineCount >= 3 ? -1 : 0;

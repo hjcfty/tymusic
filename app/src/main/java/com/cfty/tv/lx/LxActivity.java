@@ -1,9 +1,11 @@
 package com.cfty.tv.lx;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
@@ -141,6 +143,7 @@ public class LxActivity extends AppCompatActivity {
     private static final int REQ_BACKUP_IMPORT = 1003;
     private static final int REQ_SAF_TREE = 1006;
     private static final int REQ_LOCAL_TREE = 1007;
+    private static final int REQ_FIRST_PERMISSIONS = 1008;
     private static final int PAGE_LIMIT = 30;
 
     // engine/webDav 延后到首帧后后台初始化（startDeferredInit），就绪前为 null，
@@ -424,6 +427,9 @@ public class LxActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 首次启动立刻请求通知+存储权限（只弹这一次，拒绝后不再每次启动打扰，
+        // 设置页「授权所有文件访问」仍可手动补授）。
+        requestFirstLaunchPermissions();
         // 首帧必需的轻量读保留主线程：store/theme 构造只是建目录/存引用，
         // 字体倍率与列表开关决定首帧字号与行样式，主题色决定顶栏/状态栏颜色，
         // settings.json 是小文件且 OS 有页缓存，这几读的代价远小于整页构建。
@@ -509,6 +515,36 @@ public class LxActivity extends AppCompatActivity {
         else showTab(currentTab);
         // 首帧画出后再启动后台初始化，避免与进场动画/首帧布局抢主线程
         mainHandler.postDelayed(this::startDeferredInit, 80);
+    }
+
+    /**
+     * 首次启动权限：通知（Android 13+ POST_NOTIFICATIONS）+ 存储
+     * （READ/WRITE_EXTERNAL_STORAGE，targetSdk=28 的 legacy 路径决定
+     * /sdcard/天扬影视 能否直写；Android 13+ 另加 READ_MEDIA_AUDIO 供本地音乐扫描）。
+     * 只请求尚未授予的，一次批量弹；标记先落盘，拒绝/杀进程都不重复弹。
+     * 「所有文件访问」(MANAGE_EXTERNAL_STORAGE) 是系统设置页授权、不走运行时弹窗，
+     * 不在首启强跳，仍留设置页手动入口。
+     */
+    private void requestFirstLaunchPermissions() {
+        SharedPreferences prefs = getSharedPreferences("lx_first_launch", MODE_PRIVATE);
+        if (prefs.getBoolean("permissions_requested", false)) return;
+        prefs.edit().putBoolean("permissions_requested", true).apply();
+        List<String> permissions = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            addIfNotGranted(permissions, Manifest.permission.POST_NOTIFICATIONS);
+            addIfNotGranted(permissions, Manifest.permission.READ_MEDIA_AUDIO);
+        }
+        addIfNotGranted(permissions, Manifest.permission.READ_EXTERNAL_STORAGE);
+        addIfNotGranted(permissions, Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        if (!permissions.isEmpty()) {
+            requestPermissions(permissions.toArray(new String[0]), REQ_FIRST_PERMISSIONS);
+        }
+    }
+
+    private void addIfNotGranted(List<String> permissions, String permission) {
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            permissions.add(permission);
+        }
     }
 
     /**
@@ -716,6 +752,11 @@ public class LxActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_FIRST_PERMISSIONS) {
+            // 首启通知+存储权限结果：授权后下载目录可能切到默认总目录，刷新显示
+            refreshDownloadDirUi();
+            return;
+        }
         if (requestCode != LxLocalMusic.REQUEST_CODE) {
             // 低版本「所有文件访问」走 WRITE_EXTERNAL_STORAGE 授权，回来刷新下载目录分区
             refreshDownloadDirUi();
@@ -3530,15 +3571,15 @@ public class LxActivity extends AppCompatActivity {
         page.addView(lyricColors);
         page.addView(settingSlider("歌词字体大小", "desktopLyric.style.fontSize", 180, 100, 500, 2));
         page.addView(settingSlider("窗口百分比宽度", "desktopLyric.width", 100, 10, 100, 1));
-        page.addView(settingSlider("最大行数", "desktopLyric.maxLineNum", 5, 1, 8, 1));
+        page.addView(settingSlider("最大行数", "desktopLyric.maxLineNum", 3, 1, 8, 1));
         page.addView(settingSlider("歌词字体透明度", "desktopLyric.style.opacity", 100, 10, 100, 2));
         page.addView(settingRadio("歌词水平对齐方式",
                 new String[][]{{"left", "居左"}, {"center", "居中"}, {"right", "居右"}},
-                "desktopLyric.textPosition.x", "left",
+                "desktopLyric.textPosition.x", "center",
                 value -> LxDesktopLyric.refreshSettings(this)));
         page.addView(settingRadio("歌词垂直对齐方式",
                 new String[][]{{"top", "居顶"}, {"center", "居中"}, {"bottom", "居底"}},
-                "desktopLyric.textPosition.y", "top",
+                "desktopLyric.textPosition.y", "center",
                 value -> LxDesktopLyric.refreshSettings(this)));
         page.addView(divider());
 
