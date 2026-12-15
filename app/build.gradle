@@ -1,0 +1,43 @@
+plugins { id "com.android.application" }
+android {
+    namespace "com.cfty.music"
+    compileSdk 37
+    defaultConfig {
+        applicationId "com.cfty.music"
+        minSdk 24
+        targetSdk 28
+        versionCode 100
+        versionName "1.0"
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+    }
+    // 固定 debug 签名（与天扬影视同一把钥匙）：仓库根 debug.keystore.b64
+    signingConfigs {
+        debug {
+            def b64 = rootProject.file("debug.keystore.b64")
+            if (b64.exists()) {
+                def ks = layout.buildDirectory.file("debug.keystore").get().asFile
+                ks.parentFile.mkdirs()
+                ks.bytes = b64.text.trim().decodeBase64()
+                storeFile ks
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.debug }
+        release { minifyEnabled false }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    packaging { resources { excludes += ["META-INF/*"] } }
+}
+dependencies {
+    implementation "androidx.appcompat:appcompat:1.7.1"
+    implementation "androidx.media:media:1.8.0"
+    implementation "com.github.bumptech.glide:glide:5.0.7"
+    implementation "com.google.code.gson:gson:2.14.0"
+    implementation "com.squareup.okhttp3:okhttp:5.4.0"
+    implementation "wang.harlon.quickjs:wrapper-android:3.2.3"
+    implementation "wang.harlon.quickjs:wrapper-java:3.2.3"
+}
