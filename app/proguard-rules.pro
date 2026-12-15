@@ -1,0 +1,6 @@
+-keep class com.cfty.** { *; }
+-keep class wang.harlon.quickjs.** { *; }
+-keep class com.google.gson.** { *; }
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
+-dontwarn okhttp3.**
+-dontwarn okio.**
