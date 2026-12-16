@@ -24,6 +24,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -330,6 +331,51 @@ public class LxDownload {
             out.flush();
         }
         return target.getAbsolutePath();
+    }
+
+    /**
+     * 从备份目录读取备份文本，与 writeTextToBackupDir 对称：
+     * SAF 生效时读选择目录「备份数据」子夹同名文档，否则读 backupDir 同名文件。
+     * 对称位置没有时再兜底固定路径 /sdcard/天扬影视/备份数据（影视或旧版
+     * 导到固定路径、或无权限时 backupDir 回退应用目录的情形），保证固定
+     * 路径有文件就能一键恢复。都找不到返回 null，读失败抛异常。
+     */
+    public static String readTextFromBackupDir(Context context, String fileName)
+            throws Exception {
+        cacheContext(context);
+        if (isSafActive(context)) {
+            Uri dir = safSubdir(context, BACKUP_DIR_NAME, false);
+            Uri doc = dir == null ? null : safFindChildIn(context, dir, fileName);
+            if (doc != null) {
+                try (InputStream in = context.getContentResolver().openInputStream(doc)) {
+                    if (in == null) throw new Exception("打不开备份文件");
+                    return readText(in);
+                }
+            }
+            File fixed = new File(defaultBackupDir(), fileName);
+            return fixed.isFile() ? readTextFile(fixed) : null;
+        }
+        File target = new File(backupDir(context), fileName);
+        if (target.isFile()) return readTextFile(target);
+        File fixed = new File(defaultBackupDir(), fileName);
+        if (!fixed.getAbsolutePath().equals(target.getAbsolutePath()) && fixed.isFile()) {
+            return readTextFile(fixed);
+        }
+        return null;
+    }
+
+    private static String readTextFile(File file) throws Exception {
+        try (InputStream in = new FileInputStream(file)) {
+            return readText(in);
+        }
+    }
+
+    private static String readText(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     /** SAF 基目录（选择目录本身）文档 uri。 */

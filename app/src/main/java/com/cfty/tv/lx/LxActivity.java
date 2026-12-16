@@ -3683,12 +3683,13 @@ public class LxActivity extends AppCompatActivity {
         page.addView(sectionTitle("备份与恢复"));
         page.addView(settingLabel("全量备份"));
         page.addView(smallText("包含音源、歌单、收藏、设置与同步账号（含应用密码）。"
-                + "导出到「天扬影视/备份数据」，可在其它设备导入恢复；"
+                + "导出到「天扬影视/备份数据/lx-backup.json」；点「导入恢复」直接读取"
+                + "该文件恢复，找不到时可选择其它设备的备份文件；"
                 + "也兼容只含列表的备份文件。请妥善保管备份文件。"));
         Button exportBtn = primaryButton("导出备份");
         exportBtn.setOnClickListener(v -> exportToDownloadDir());
         Button importBtn = primaryButton("导入恢复");
-        importBtn.setOnClickListener(v -> pickFile(REQ_BACKUP_IMPORT));
+        importBtn.setOnClickListener(v -> importFromBackupDir());
         page.addView(buttonRow(exportBtn, importBtn));
         page.addView(divider());
 
@@ -4626,6 +4627,63 @@ public class LxActivity extends AppCompatActivity {
         }).start();
     }
 
+    /**
+     * 一键导入恢复：直接读备份目录固定文件 lx-backup.json
+     * （天扬影视/备份数据，与导出对称，SAF 生效读 SAF 备份子夹）
+     * 自动恢复，不用手动选文件；找不到/读不了/格式不对时才提示，
+     * 并可回退文件选择器选其它设备的备份文件。
+     */
+    private void importFromBackupDir() {
+        final String themeBefore = theme.currentId();
+        setLoading(true);
+        new Thread(() -> {
+            try {
+                String json = LxDownload.readTextFromBackupDir(
+                        getApplicationContext(), "lx-backup.json");
+                if (json == null) {
+                    ui(() -> {
+                        setLoading(false);
+                        showBackupImportFallback("未找到备份文件：\n"
+                                + LxDownload.backupDirDisplay(this) + "/lx-backup.json");
+                    });
+                    return;
+                }
+                restoreBackup(json, themeBefore);
+            } catch (Exception e) {
+                ui(() -> {
+                    setLoading(false);
+                    showBackupImportFallback("读取备份文件失败：" + msg(e));
+                });
+            }
+        }).start();
+    }
+
+    /** 恢复备份 json（后台线程调用）；失败提示并可改选其它备份文件。 */
+    private void restoreBackup(String json, String themeBefore) {
+        // importBackup 自动识别全量备份与只含列表的官方/桌面版文件
+        boolean ok = store.importBackup(json);
+        ui(() -> {
+            setLoading(false);
+            if (!ok) {
+                showBackupImportFallback("备份恢复失败：文件格式不正确");
+                return;
+            }
+            toast("备份已恢复");
+            afterExternalDataChanged(themeBefore);
+        });
+    }
+
+    /** 固定路径恢复不了时的提示：可回退文件选择器兼容其它设备备份。 */
+    private void showBackupImportFallback(String message) {
+        if (!alive()) return;
+        new RoundedDialogBuilder()
+                .setTitle("导入恢复")
+                .setMessage(message + "\n可选择其它设备的备份文件恢复。")
+                .setPositiveButton("选择文件", (dialog, which) -> pickFile(REQ_BACKUP_IMPORT))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void toastLong(String text) {
         if (!alive()) return;
         Toast.makeText(getApplicationContext(), text, Toast.LENGTH_LONG).show();
@@ -4966,6 +5024,7 @@ public class LxActivity extends AppCompatActivity {
             }).start();
         } else if (requestCode == REQ_BACKUP_IMPORT) {
             final String themeBefore = theme.currentId();
+            setLoading(true);
             new Thread(() -> {
                 try {
                     String json;
@@ -4973,18 +5032,12 @@ public class LxActivity extends AppCompatActivity {
                         if (in == null) throw new Exception("打不开文件");
                         json = readAll(in);
                     }
-                    // importBackup 自动识别全量备份与只含列表的官方/桌面版文件
-                    boolean ok = store.importBackup(json);
-                    ui(() -> {
-                        if (!ok) {
-                            toast("备份恢复失败：文件格式不正确");
-                            return;
-                        }
-                        toast("备份已恢复");
-                        afterExternalDataChanged(themeBefore);
-                    });
+                    restoreBackup(json, themeBefore);
                 } catch (Exception e) {
-                    ui(() -> toast("恢复失败：" + msg(e)));
+                    ui(() -> {
+                        setLoading(false);
+                        toast("恢复失败：" + msg(e));
+                    });
                 }
             }).start();
         }
