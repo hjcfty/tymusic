@@ -5033,7 +5033,6 @@ public class LxActivity extends AppCompatActivity {
             toast("本地文件不可用（无可直放路径）");
             return;
         }
-        toast("取链中：" + safe(song.name));
         requestMusicUrlQueued(song, quality(store), new LxScriptEngine.Callback() {
             @Override
             public void onResult(String url) {
