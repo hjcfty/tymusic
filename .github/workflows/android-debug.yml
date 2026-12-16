@@ -29,6 +29,11 @@ jobs:
           test -n "$platform_jar"
           mv "$(dirname "$platform_jar")" "$ANDROID_HOME/platforms/android-37"
       - name: Assemble release APK
+        env:
+          TY_RELEASE_KEYSTORE_B64: "${{ secrets.TY_RELEASE_KEYSTORE_B64 }}"
+          TY_RELEASE_STORE_PASSWORD: "${{ secrets.TY_RELEASE_STORE_PASSWORD }}"
+          TY_RELEASE_KEY_ALIAS: "${{ secrets.TY_RELEASE_KEY_ALIAS }}"
+          TY_RELEASE_KEY_PASSWORD: "${{ secrets.TY_RELEASE_KEY_PASSWORD }}"
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleRelease --no-daemon
